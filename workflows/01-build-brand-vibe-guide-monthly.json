@@ -1,0 +1,357 @@
+{
+  "name": "Build Brand Vibe (Monthly)",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "https://graph.instagram.com/me/media",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "=fields",
+              "value": "=id,caption,media_type,media_url,thumbnail_url,timestamp,permalink"
+            },
+            {
+              "name": "access_token",
+              "value": "YOUR_INSTAGRAM_ACCESS_TOKEN"
+            },
+            {
+              "name": "limit",
+              "value": "25"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.paging.next }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.paging.next }}",
+              "limitPagesFetched": true,
+              "maxRequests": 4,
+              "requestInterval": 1000
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        -64
+      ],
+      "id": "6e196336-eaf0-4cc1-9dc9-7c3c7f1877e5",
+      "name": "Pull 100 IG Posts"
+    },
+    {
+      "parameters": {
+        "url": "https://www.reboot-week.com/",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "html"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        128
+      ],
+      "id": "fc2b89fc-3cd8-46ce-9d04-6f09eab75704",
+      "name": "Pull Reboot-Week Website"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const pageUrl = $json.url;\nconst html = String($json.html || \"\");\n\n// 1) Remove scripts, styles, and comments\nlet cleaned = html\n  .replace(/<script[\\s\\S]*?<\\/script>/gi, \" \")\n  .replace(/<style[\\s\\S]*?<\\/style>/gi, \" \")\n  .replace(/<!--[\\s\\S]*?-->/g, \" \");\n\n// 2) Extract readable text\nconst textOnly = cleaned\n  .replace(/<[^>]+>/g, \" \")  // strip all HTML tags\n  .replace(/\\s+/g, \" \")      // collapse whitespace\n  .trim();\n\n// Helper: make image src absolute-ish without URL()\nfunction toAbsolute(src, base) {\n  src = src.trim();\n  if (!src) return null;\n\n  // Already absolute (http/https)\n  if (/^https?:\\/\\//i.test(src)) return src;\n\n  // Protocol-relative: //cdn.domain.com/img.jpg\n  if (src.startsWith(\"//\")) {\n    return \"https:\" + src;\n  }\n\n  // Base: https://domain.com/path/...  → origin + src\n  try {\n    const match = base.match(/^(https?:\\/\\/[^\\/]+)(\\/.*)?$/i);\n    const origin = match ? match[1] : base;\n\n    if (src.startsWith(\"/\")) {\n      return origin + src;\n    }\n\n    // base like https://domain.com/some/path/ → directory part\n    const dir = base.endsWith(\"/\")\n      ? base\n      : base.replace(/\\/[^\\/]*$/, \"/\");\n\n    return dir + src;\n  } catch (e) {\n    return src; // fallback, just return what we have\n  }\n}\n\n// 3) Extract image URLs\nconst imgRegex = /<img[^>]+src=[\"']([^\"']+)[\"'][^>]*>/gi;\nconst imageUrls = [];\nlet match;\n\nwhile ((match = imgRegex.exec(html)) !== null) {\n  const src = match[1];\n  const absolute = toAbsolute(src, pageUrl);\n  if (absolute && !imageUrls.includes(absolute)) {\n    imageUrls.push(absolute);\n  }\n}\n\nreturn {\n    json: {\n      pageUrl,\n      text: textOnly,\n      images: imageUrls,\n    },\n  };\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        128
+      ],
+      "id": "8444a93d-16f7-4a4f-b9d6-21a12f7c59d5",
+      "name": "Extract Text and Images"
+    },
+    {
+      "parameters": {
+        "jsCode": "const pages = $input.all();\nconst posts = [];\n\nfor (const page of pages) {\n  const data = page.json.data || [];\n  for (const post of data) {\n    posts.push({\n      id: post.id,\n      caption: post.caption || \"\",\n      timestamp: post.timestamp,\n      media_type: post.media_type,\n      media_url: post.media_url,\n      permalink: post.permalink\n    });\n  }\n}\n\nreturn [\n  {\n    json: {\n      ig_posts: posts,\n      ig_total: posts.length\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        -64
+      ],
+      "id": "ca10ee8d-f9c7-45c6-98f9-c92ea3e0a8a5",
+      "name": "Flatten IG Posts"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        896,
+        32
+      ],
+      "id": "c6c18c1b-0745-4f48-9236-523419ccfac2",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nconst website_text = items.map(i => i.json.text || \"\").join(\"\\n\\n\");\nconst website_images = items.flatMap(i => i.json.images || []);\nconst website_pages = items.map(i => ({\n  pageUrl: i.json.pageUrl,\n  textLength: (i.json.text || \"\").length,\n  imageCount: (i.json.images || []).length\n}));\n\nreturn [\n  {\n    json: {\n      website_text,\n      website_images,\n      website_pages,\n      website_text_length: website_text.length,\n      website_total_images: website_images.length\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        128
+      ],
+      "id": "f2aa114a-5300-4731-911c-eed2ec76674e",
+      "name": "Format Output"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * Input shape (from Merge node) is expected to be:\n * {\n *   ig_posts: [{ caption: string, timestamp: string, ... }, ...],\n *   website_text: string\n * }\n *\n * Output:\n * - ig_text_for_model         (string)\n * - website_text_for_model    (string)\n * - combined_text_for_model   (string)\n * - meta                      (counts / lengths)\n */\n\nconst input = $input.first().json;\nconst website_input = $input.last().json;\n\n// === CONFIG: tweak these if you want ===\nconst MAX_IG_CHARS = 8000;        // total chars from IG captions\nconst MAX_IG_CAPTION_CHARS = 400; // max per caption\nconst MAX_WEBSITE_CHARS = 10000;  // total chars from website\n\n// ---------- IG captions ----------\nconst igPosts = Array.isArray(input.ig_posts) ? input.ig_posts : [];\n\nconst igCaptionLines = igPosts\n  // keep only posts with a caption\n  .filter(p => p.caption && p.caption.trim())\n  // sort newest → oldest if timestamps exist\n  .sort((a, b) => {\n    if (!a.timestamp || !b.timestamp) return 0;\n    return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();\n  })\n  .map((p, i) => {\n    let c = String(p.caption).trim();\n    if (c.length > MAX_IG_CAPTION_CHARS) {\n      c = c.slice(0, MAX_IG_CAPTION_CHARS) + \" …\";\n    }\n    return `[${i + 1}] ${c}`;\n  });\n\nlet igText = igCaptionLines.join(\"\\n\\n\");\n// enforce global IG cap\nif (igText.length > MAX_IG_CHARS) {\n  igText = igText.slice(0, MAX_IG_CHARS);\n}\n\n// ---------- Website text ----------\nlet websiteText = String(website_input.website_text || \"\").trim();\n\nif (websiteText.length > MAX_WEBSITE_CHARS) {\n  websiteText = websiteText.slice(0, MAX_WEBSITE_CHARS);\n}\n\n// ---------- Combined ----------\nconst combined = `${igText}\\n\\n---\\n\\n${websiteText}`;\n\n// ---------- Return single item ----------\nreturn [\n  {\n    json: {\n      ig_text_for_model: igText,\n      website_text_for_model: websiteText,\n      combined_text_for_model: combined,\n      meta: {\n        ig_posts_total: igPosts.length,\n        ig_captions_used: igCaptionLines.length,\n        ig_text_length: igText.length,\n        website_text_length: websiteText.length\n      }\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        32
+      ],
+      "id": "1f715c49-e30f-4350-9d18-5f52ac811074",
+      "name": "Prepare Corpus"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Try to get a single combined corpus string.\n// Prefer combined_text_for_model if you already built it.\n// Fallback: join website + IG text if present.\nlet corpus = $input.first().json.combined_text_for_model;\n\nconst prompt = `\nYou are a senior brand strategist, visual systems designer, and content director for spiritual and wellness brands.\n\nYour task is to read the corpus below (Instagram posts + website text) and extract a BRAND VIBE GUIDE that will later be used to generate weekly Instagram Stories for a Yoga & Meditation audience.\n\nCONTEXT OF USE:\n- Target audience: women 25–55 in Germany, spiritually interested, practicing or curious about yoga and meditation.\n- Posts are Instagram Stories, but each IMAGE must work as a strong, standalone visual.\n- The final content generator will create an image description, a reflective question, and a caption — but the IMAGE ITSELF should **not** be composed around or reserve space for text overlays. It should feel complete even without any text on top.\n\nYour guide must capture:\n1. Visual identity\n2. Tone and emotional style\n3. Seasonality logic (specific to Germany)\n4. Story-specific visual tendencies (without assuming text on top)\n5. Negative style boundaries (what NOT to generate)\n6. Prompt snippets reusable in future generation prompts\n\nOutput ONLY valid JSON using exactly this structure:\n\n{\n  \"brand_identity_summary\": \"2–4 sentences that describe who this brand is and what it feels like for a Yoga & Meditation audience in Germany.\",\n  \"visual_style\": {\n    \"overall_style\": \"Adjectives (e.g. minimal, soft, grounded, contemplative, cinematic, cozy).\",\n    \"color_palette\": [\n      { \"name\": \"Primary\", \"description\": \"Main brand/color family\", \"hex_examples\": [] },\n      { \"name\": \"Secondary\", \"description\": \"Supporting tones\", \"hex_examples\": [] },\n      { \"name\": \"Accent\", \"description\": \"Sparingly used highlight colors\", \"hex_examples\": [] }\n    ],\n    \"lighting_style\": \"e.g. soft natural light, diffused morning light, warm evening glow, gentle shadows…\",\n    \"image_composition\": \"How scenes are typically framed: close-ups vs wide shots, centered vs off-center, lots of negative space vs full frame, static vs dynamic.\",\n    \"textures_materials\": \"Typical tactile or visual materials: e.g. wood, linen, ceramics, skin, plants, candles, yoga props.\",\n    \"story_specific_formatting\": {\n      \"format_context\": \"Explain how the visuals translate into Instagram Story format while still working as standalone images with no assumed text overlay.\",\n      \"framing_style\": \"Typical angles and distances (e.g. intimate close-ups of hands, mid-shots of people on mats, overhead views of props).\",\n      \"subject_focus\": \"What tends to be in focus (faces, hands, props, environment, nature elements).\",\n      \"instagram_story_feel\": \"Overall vibe of stories: calm documentary, dreamy, cozy retreat, minimal editorial, etc.\"\n    }\n  },\n  \"tone_voice\": {\n    \"emotional_feel\": \"Adjectives describing the emotional tone (e.g. gentle, reassuring, quietly playful, soulful).\",\n    \"humor_level\": \"How much light humor is used and what it looks like (e.g. soft self-irony, gentle smiles, never harsh sarcasm).\",\n    \"spirituality_style\": \"How spiritual ideas show up: grounded, poetic, Buddhist-inspired, secular mindfulness, etc.\",\n    \"citation_style\": \"If and how teachers like Thich Nhat Hanh, Pema Chödrön or similar are referenced.\",\n    \"sentence_rhythm\": \"Typical rhythm: short and spacious, longer reflective paragraphs, use of pauses, emojis, etc.\"\n  },\n  \"seasonality_rules\": {\n    \"winter\": \"How visuals and tone adapt to German winter (light, colors, mood, types of scenes).\",\n    \"spring\": \"How visuals and tone adapt to German spring.\",\n    \"summer\": \"How visuals and tone adapt to German summer.\",\n    \"autumn\": \"How visuals and tone adapt to German autumn.\",\n    \"typical_german_weather_moods\": \"How grey days, rain, fog, rare bright sun, etc. influence imagery and mood.\"\n  },\n  \"content_patterns\": {\n    \"recurring_themes\": [\"Main topics that keep coming back: e.g. slowing down, self-compassion, nervous system, burnout recovery, etc.\"],\n    \"common_expectations_people_have\": [\"Typical expectations or hopes about yoga retreats or spiritual practice that the brand addresses.\"],\n    \"how_the_brand_reframes_expectations\": \"Describe the characteristic way the brand gently challenges or reframes these expectations.\"\n  },\n  \"negative_rules\": [\n    \"List of visual or tonal directions that are off-brand (e.g. overly glossy commercial fitness aesthetics, aggressive salesy tone, toxic positivity, cheesy stock-photo look, neon color overload, etc.).\"\n  ],\n  \"prompt_snippets\": {\n    \"short_style_tagline\": \"A one-sentence style line that can be appended to any generation prompt.\",\n    \"full_style_block\": \"3–6 lines describing the brand's visual and emotional style, written so it can be pasted directly into prompts for image + caption generation.\"\n  }\n}\n\nRULES:\n- Base your analysis ONLY on the corpus below.\n- Be concise but specific and concrete.\n- Do NOT output any explanation or commentary.\n- Output ONLY the JSON object, nothing else.\n\nCORPUS START\n${corpus}\nCORPUS END\n`;\n\nreturn [\n  {\n    json: {\n      brand_vibe_prompt: prompt,\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        32
+      ],
+      "id": "7a7b3176-e23e-4f9c-bfd3-2f4826efd3f5",
+      "name": "Prepare Prompt"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.brand_vibe_prompt }}"
+            },
+            {
+              "content": "You are a senior brand strategist and art director.\nYou analyse brand text and return a concise visual Brand Vibe Guide **only as JSON**.",
+              "role": "system"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        1568,
+        32
+      ],
+      "id": "8491c95b-a9e9-4a58-ae52-01d29c201751",
+      "name": "Message a model",
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "createFromText",
+        "content": "={{ JSON.stringify($json.message.content, null, 2) }}",
+        "name": "={{ 'brand-vibe-guide-' + $today.format('yyyy-MM-dd') + '.json' }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "YOUR_BRAND_VIBE_FOLDER_ID",
+          "mode": "list",
+          "cachedResultName": "Brand Vibe Guides",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/YOUR_BRAND_VIBE_FOLDER_ID"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1920,
+        32
+      ],
+      "id": "b6682f33-c6b2-464a-a1d3-1a44d9f05800",
+      "name": "Create file from text",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        32
+      ],
+      "id": "e5749cc5-af22-4fc1-b6d9-92082eb0bcdc",
+      "name": "Schedule Trigger"
+    }
+  ],
+  "connections": {
+    "Pull 100 IG Posts": {
+      "main": [
+        [
+          {
+            "node": "Flatten IG Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pull Reboot-Week Website": {
+      "main": [
+        [
+          {
+            "node": "Extract Text and Images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text and Images": {
+      "main": [
+        [
+          {
+            "node": "Format Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flatten IG Posts": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Prepare Corpus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Output": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Prepare Corpus": {
+      "main": [
+        [
+          {
+            "node": "Prepare Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Prompt": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Create file from text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Pull 100 IG Posts",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Pull Reboot-Week Website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "tags": []
+}

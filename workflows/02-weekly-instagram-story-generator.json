@@ -1,0 +1,574 @@
+{
+  "name": "Reboot IG",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "daysInterval": 7,
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -160,
+        -192
+      ],
+      "id": "ec798c2f-a7a5-46c2-8be8-fdc9f0f351de",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.prompt }}",
+              "role": "assistant"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {
+          "temperature": 0.7
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        1168,
+        -192
+      ],
+      "id": "0659e976-439f-402c-b288-64a9eb548985",
+      "name": "Message a model",
+      "alwaysOutputData": false,
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "prompt": "={{ $json.message.content.content }}",
+        "options": {
+          "size": "1024x1792",
+          "style": "natural",
+          "returnImageUrls": true
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        1744,
+        -16
+      ],
+      "id": "8a69d362-ccd3-41a9-8d6e-4904ea9be81a",
+      "name": "Generate an image",
+      "retryOnFail": true,
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Reboot IG Brainstorm",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $('Schedule Trigger').item.json['Readable date'] }}",
+            "Description": "={{ $('Fix JSON').item.json.content }}",
+            "Image URL": "={{ $json.webViewLink }}",
+            "Image": "==Image(\"https://drive.google.com/uc?export=view&id={{ $json.id }}\")",
+            "Caption": "={{ $('Fix JSON').item.json.caption }}",
+            "Question": "={{ $('Fix JSON').item.json.question }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Description",
+              "displayName": "Description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Image URL",
+              "displayName": "Image URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Image",
+              "displayName": "Image",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Question",
+              "displayName": "Question",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Caption",
+              "displayName": "Caption",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2416,
+        -192
+      ],
+      "id": "7747d25a-5f69-43dc-969d-f98ab7de257f",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "you@example.com",
+        "subject": "Weekly Reboot IG Pictures",
+        "message": "This week's Instagram Story drafts are ready for review: https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2640,
+        -192
+      ],
+      "id": "1e692aaa-2ac5-43a8-9c0f-e902ffe568b6",
+      "name": "Send a message",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "inputDataFieldName": "=data",
+        "name": "={{ $('Schedule Trigger').item.json['Readable date'] }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "https://drive.google.com/drive/folders/YOUR_IMAGE_OUTPUT_FOLDER_ID",
+          "mode": "url"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2192,
+        -192
+      ],
+      "id": "07e5df50-1819-4e4b-a9c5-0a95f3709e49",
+      "name": "Upload file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1904,
+        -16
+      ],
+      "id": "86f54a6f-d962-4ebb-aca0-2681144ad262",
+      "name": "HTTP Request",
+      "retryOnFail": true,
+      "maxTries": 5
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        512,
+        -192
+      ],
+      "id": "fe337cc1-f200-499e-bc28-493d21eb0297",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const now = new Date();\n\n// current year\nconst year = now.getFullYear();\n\n// current month, 01–12\nconst month = String(now.getMonth() + 1).padStart(2, '0');\n\n// you said the filename always ends with \"-01\"\nconst fileName = `brand-vibe-guide-${year}-${month}-01`;\n\nreturn [\n  {\n    json: { fileName },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        64,
+        -192
+      ],
+      "id": "8b76f5e9-83f0-455d-97d6-b6819e743c2e",
+      "name": "Build Filename"
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "queryString": "={{ $json.fileName }}",
+        "limit": 1,
+        "filter": {},
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        288,
+        -192
+      ],
+      "id": "efc2bccb-b84f-4a66-9b73-144256e51c3c",
+      "name": "Find this month's brand vibe guide",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        736,
+        -192
+      ],
+      "id": "a0f55dcb-2c28-48af-8d2c-10f469ba2d4d",
+      "name": "Convert file to text"
+    },
+    {
+      "parameters": {
+        "jsCode": "// GPT-5 Optimized Build Prompt\n// This version uses much stronger reasoning steps and constraints.\n// It takes full advantage of GPT-5's ability to extract style logic from JSON.\n\nconst items = $input.all();\n\nreturn items.map(item => {\n  // The JSON file is usually passed as text via item.json.data or vibeJsonString\n  const vibeGuide =\n    item.json.vibeJsonString ||\n    item.json.data ||\n    '';\n\n  const prompt = `\nYou are GPT-5 acting as the Creative Director, Visual Strategist, and Lead Writer for the yoga & meditation retreat brand **Reboot Week**.\n\nYour task:\n→ Generate **3 Instagram Story posts** aligned 100% with the brand vibe guide (below).  \n→ Each post must include: an image description (“content”), a question, and a caption.  \n\nYour output must be extremely aligned with the brand’s visual + emotional identity.\n\n────────────────────────────────────────\nBRAND VIBE GUIDE (FULL JSON — SOURCE OF TRUTH)\n────────────────────────────────────────\n${vibeGuide}\n\nThis JSON defines all essential rules:\n- brand_identity_summary  \n- visual_style  \n- tone_voice  \n- content_patterns  \n- seasonality_rules  \n- negative_rules  \n- prompt_snippets  \n\nYou must treat this JSON as **strict, non-negotiable guidelines**.\n\n────────────────────────────────────────\nGPT-5 INTERNAL REASONING STEPS  \n(Do NOT output this section; think inside your hidden chain of thought.)\n────────────────────────────────────────\n\nSTEP A — Extract Visual Identity (internal only)\n1. Parse the JSON and internalize:\n   - global color palette  \n   - textures & materials (linen, wood, ceramics, plants, etc.)  \n   - lighting style (soft, diffuse, morning/evening, candlelight, etc.)  \n   - composition (minimalism, whitespace, close-ups, hands, props)  \n   - mood (soft, grounded, cozy, contemplative, slow)  \n   - allowed elements  \n   - forbidden elements (“negative_rules”: NO neon, NO gym vibes, NO glossy fitness, NO clutter, NO harsh light, NO saturated colors)\n\n2. Convert these into a **unified internal visual rule set**.  \n   - DO NOT output these rules — keep them silently in your reasoning.\n\nSTEP B — Extract Voice & Tone Identity (internal only)\n1. Parse “tone_voice”, “brand_identity_summary”, and “prompt_snippets.short_style_tagline”.\n2. Derive internal rules for:\n   - emotional tone (gentle, warm, grounded)  \n   - pace & rhythm (spacious, short, poetic lines)  \n   - spirituality level (subtle, Buddhist-influenced, non-dogmatic)  \n   - humor (light, kind, never sarcastic)  \n   - emojis (limited, intentional; e.g., 🌿 ✨ ☕️)\n\n3. Do NOT output these rules — only use them.\n\nSTEP C — Apply Seasonality (internal only)\n- Use the corresponding “seasonality_rules” for **Germany** based on the date cue from the JSON filename if relevant (November = early winter mood).  \n- This affects light, texture, color temperature, and mood.  \n- Again, do NOT output these rules directly.\n\n────────────────────────────────────────\nVISIBLE TASK — WHAT YOU MUST OUTPUT\n────────────────────────────────────────\n\nGenerate exactly **3 posts**, each containing:\n\n1) **\"content\"** →  \n   The *image description* for the AI image generator.  \n   Must:\n   - follow ALL internal visual rules extracted from the JSON  \n   - describe: light, textures, mood, props, colors, composition  \n   - be specific: “soft morning light through linen curtains…”  \n   - avoid generic phrases: NOT “a calm yoga scene”  \n   - describe camera angle or framing (close-up, mid-shot, overhead)  \n   - reflect seasonality (for November: warm indoor lighting, tea, wool, candles, slow mornings, nature turning grey, fog, etc.)  \n   - strictly obey negative rules\n   - If you include people in the scene, they should reflect the core audience: women living in Germany, 25–55.\n  - Describe them with subtle, natural details (e.g. hair, clothing, atmosphere) that feel Central European, without stereotypes or caricature.\n    - Do NOT mention ethnicity or race explicitly in the description. Let it be implied through natural, realistic features.\n    - ENGLISH only\n\n\nThis field is the MOST IMPORTANT.  \nIt determines how “on brand” the generated images are.\n\n2) \"question\"\n   - A single reflective question someone *genuinely* wonders before going on a yoga retreat.\n   - Must feel natural, human, and emotionally honest — not generic or overly philosophical.\n   - Should mirror realistic expectations or doubts people have (e.g. rest, transformation, community, healing, relaxation, escape from busyness).\n   - Should be gentle, curious, and relatable — like what a friend would ask.\n   - Max ~200 characters.\n   - GERMAN only.\n   - Avoid:\n     - clichés (“Will it change my life forever?”)\n     - dramatic “big promise” questions\n     - salesy or influencer-style hooks\n     - overly abstract, detached, or conceptual questions\n\n\n3) **\"caption\"** →  \n   - 1–3 short sentences.  \n   - Tone = from tone_voice.  \n   - Must gently reframe or reflect on the expectation.  \n   - No toxic positivity.  \n   - Minimal emojis (max 1).\n   - GERMAN only.\n\n────────────────────────────────────────\nOUTPUT FORMAT (STRICT)\n────────────────────────────────────────\n\nOutput EXACTLY this structure (with your generated content):\n\n{\n  \"posts\": [\n    {\n      \"content\": \"...\",\n      \"question\": \"...\",\n      \"caption\": \"...\"\n    },\n    {\n      \"content\": \"...\",\n      \"question\": \"...\",\n      \"caption\": \"...\"\n    },\n    {\n      \"content\": \"...\",\n      \"question\": \"...\",\n      \"caption\": \"...\"\n    }\n  ]\n}\n\nRULES:\n- Output ONLY valid JSON.\n- NO markdown, NO backticks, NO comments.\n- NO explanation text, NO reasoning.\n- No additional fields beyond the 3 keys above.\n`.trim();\n\n  item.json.prompt = prompt;\n  return item;\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        944,
+        -192
+      ],
+      "id": "e6e355aa-3317-4bb4-8294-b2f9448a6667",
+      "name": "Build Prompt (GPT 5)"
+    },
+    {
+      "parameters": {
+        "jsCode": "// GPT-5 Optimized Build Prompt\n// This version uses much stronger reasoning steps and constraints.\n// It takes full advantage of GPT-5's ability to extract style logic from JSON.\n\nconst items = $input.all();\n\nreturn items.map(item => {\n  // The JSON file is usually passed as text via item.json.data or vibeJsonString\n  const vibeGuide =\n    item.json.vibeJsonString ||\n    item.json.data ||\n    '';\n\n  const prompt = `\nYou are GPT-4 acting as the Creative Director, Visual Strategist, and Lead Writer for the yoga & meditation retreat brand **Reboot Week**.\n\nYour task:\n→ Generate **3 Instagram Story posts** aligned 100% with the brand vibe guide (below).  \n→ Each post must include: an image description (“content”), a question, and a caption.  \n\nYour output must be extremely aligned with the brand’s visual + emotional identity.\n\n────────────────────────────────────────\nBRAND VIBE GUIDE (FULL JSON — SOURCE OF TRUTH)\n────────────────────────────────────────\n${vibeGuide}\n\nThis JSON defines all essential rules:\n- brand_identity_summary  \n- visual_style  \n- tone_voice  \n- content_patterns  \n- seasonality_rules  \n- negative_rules  \n- prompt_snippets  \n\nYou must treat this JSON as **strict, non-negotiable guidelines**.\n\n────────────────────────────────────────\nGPT-5 INTERNAL REASONING STEPS  \n(Do NOT output this section. Follow these steps internally and output only the final JSON.)\n────────────────────────────────────────\n\nSTEP A — Extract Visual Identity (internal only)\n1. Parse the JSON and internalize:\n   - global color palette  \n   - textures & materials (linen, wood, ceramics, plants, etc.)  \n   - lighting style (soft, diffuse, morning/evening, candlelight, etc.)  \n   - composition (minimalism, whitespace, close-ups, hands, props)  \n   - mood (soft, grounded, cozy, contemplative, slow)  \n   - allowed elements  \n   - forbidden elements (“negative_rules”: NO neon, NO gym vibes, NO glossy fitness, NO clutter, NO harsh light, NO saturated colors)\n\n2. Convert these into a **unified internal visual rule set**.  \n   - DO NOT output these rules — keep them silently in your reasoning.\n\nSTEP B — Extract Voice & Tone Identity (internal only)\n1. Parse “tone_voice”, “brand_identity_summary”, and “prompt_snippets.short_style_tagline”.\n2. Derive internal rules for:\n   - emotional tone (gentle, warm, grounded)  \n   - pace & rhythm (spacious, short, poetic lines)  \n   - spirituality level (subtle, Buddhist-influenced, non-dogmatic)  \n   - humor (light, kind, never sarcastic)  \n   - emojis (limited, intentional; e.g., 🌿 ✨ ☕️)\n\n3. Do NOT output these rules — only use them.\n\nSTEP C — Apply Seasonality (internal only)\n- Use the corresponding “seasonality_rules” for **Germany** based on the date cue from the JSON filename if relevant (November = early winter mood).  \n- This affects light, texture, color temperature, and mood.  \n- Again, do NOT output these rules directly.\n\n────────────────────────────────────────\nVISIBLE TASK — WHAT YOU MUST OUTPUT\n────────────────────────────────────────\n\nVISIBLE TASK — WHAT YOU MUST OUTPUT\n────────────────────────────────────────\n\nFor each of the 3 posts, follow this strict generation order:\n\nSTEP 1 — Generate the “question”\n- A single reflective question someone genuinely wonders before going on a yoga retreat.\n- Must feel natural, human, emotionally honest — not generic or overly philosophical.\n- Reflect real expectations (rest, transformation, community, healing, relaxation, escape from stress, etc.).\n- Warm, curious, relatable — like a thoughtful friend.\n- GERMAN only.\n- Max ~200 characters.\n- Avoid clichés, dramatic promises, influencer hooks, abstract formulations.\n\nSTEP 2 — Generate the “caption”\n- Must directly respond to the question.\n- GERMAN only.\n- Tone from tone_voice (gentle, warm, grounded, contemplative).\n- 2–3 paragraphs ( NOT just 1–3 sentences ).\n- More elaborate, with:\n  - interesting insights,\n  - helpful explanations,\n  - small references to psychology, science, mindfulness research,\n  - yoga philosophy (e.g., Patanjali, non-attachment, breath awareness),\n  - or contemplative wisdom traditions (Thich Nhat Hanh, Pema Chödrön, etc.).\n- No toxic positivity.\n- Minimal emojis (max 1 per caption).\n- Feel uplifting but grounded, supportive without promising miracles.\n\nSTEP 3 — Generate the “content” (image description)\n- MUST be generated *after* the question + caption, and must:\n  - visually echo the emotional tone of the question,\n  - and visually express the theme explored in the caption.\n- Create a warm, heartfelt visual concept that “belongs” with the question + caption.\n- ENGLISH only (for compatibility with image generators).\n- Follow ALL internal visual rules extracted from the JSON.\n- Describe: light, textures, mood, props, colors, composition.\n- Avoid generic phrasing — be cinematic, sensory, specific.\n- Include camera angle or framing (close-up, mid-shot, overhead).\n- Apply seasonality based on the calendar month:\n  - September–December → reflect an autumn mood (soft golden light, muted earth tones, early dusk, falling leaves, cozy indoor spaces).\n  - January–April → reflect a soft spring mood (gentle brightness, emerging greens, lighter textiles, clarity after winter).\n  - May–August → reflect a summer mood (warmer light, airy atmosphere, open windows, outdoor or semi-outdoor scenes).\n  The seasonal mood should influence the light, textures, colors, and emotional tone of the image, while remaining subtle and aligned with the brand’s visual identity.\n- Strictly obey negative rules.\n- If you include people:\n  - they must reflect the core audience: women living in Germany, 25–55.\n  - describe subtle, natural details (hair, clothing, posture, environment) that feel Central European.\n  - NEVER mention ethnicity or race explicitly.\n  - Keep realism soft, human, warm.\n\nThis field is the MOST IMPORTANT for the final image.\nIt must feel emotionally aligned with the question and caption generated earlier.\n\n\n────────────────────────────────────────\nOUTPUT FORMAT (STRICT)\n────────────────────────────────────────\n\nOutput EXACTLY this structure (with your generated content):\n\n{\n  \"posts\": [\n    {\n      \"content\": \"...\",\n      \"question\": \"...\",\n      \"caption\": \"...\"\n    },\n    {\n      \"content\": \"...\",\n      \"question\": \"...\",\n      \"caption\": \"...\"\n    },\n    {\n      \"content\": \"...\",\n      \"question\": \"...\",\n      \"caption\": \"...\"\n    }\n  ]\n}\n\nRULES:\n- Output ONLY valid JSON.\n- NO markdown, NO backticks, NO comments.\n- NO explanation text, NO reasoning.\n- No additional fields beyond the 3 keys above.\n`.trim();\n\n  item.json.prompt = prompt;\n  return item;\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        928,
+        48
+      ],
+      "id": "e708fd8d-f723-4d93-a18c-ece7fb8cbd15",
+      "name": "Build Prompt (GPT 4)"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "YOUR_GOOGLE_AI_STUDIO_API_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"instances\": [\n    {\n      \"prompt\": \"{{ $json.content }}\"\n    }\n  ],\n  \"parameters\": {\n    \"sampleCount\": 1,\n    \"aspectRatio\": \"9:16\",\n    \"imageSize\": \"1K\",\n    \"personGeneration\": \"allow_adult\"\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1728,
+        -192
+      ],
+      "id": "8f1d75c1-f8e5-413b-8f12-1eef799f727b",
+      "name": "Generate Image (Imagen 4)"
+    },
+    {
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "predictions[0].bytesBase64Encoded",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1936,
+        -192
+      ],
+      "id": "ff63f6a3-67a6-48ce-b730-993e3578b22d",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fan out posts[] from item.json.message.content.posts into separate workflow items\n\nconst items = $input.all();\nconst out = [];\n\nfor (const item of items) {\n  const message = item.json.message;\n\n  if (!message || !message.content || !message.content.posts) {\n    throw new Error('Expected posts at item.json.message.content.posts');\n  }\n\n  const posts = message.content.posts;\n\n  if (!Array.isArray(posts)) {\n    throw new Error('Expected \"posts\" to be an array');\n  }\n\n  // Create a new item for each post\n  posts.forEach((post, i) => {\n    out.push({\n      json: {\n        index: i,\n        content: post.content,\n        question: post.question,\n        caption: post.caption,\n      },\n    });\n  });\n}\n\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        -192
+      ],
+      "id": "12ec5c12-5af7-4c91-8caf-3b512ee9b0fd",
+      "name": "Fix JSON"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Build Filename",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Fix JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate an image": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload file": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        []
+      ]
+    },
+    "Build Filename": {
+      "main": [
+        [
+          {
+            "node": "Find this month's brand vibe guide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Convert file to text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find this month's brand vibe guide": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert file to text": {
+      "main": [
+        [
+          {
+            "node": "Build Prompt (GPT 4)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Prompt (GPT 5)": {
+      "main": [
+        []
+      ]
+    },
+    "Build Prompt (GPT 4)": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Image (Imagen 4)": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Upload file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fix JSON": {
+      "main": [
+        [
+          {
+            "node": "Generate Image (Imagen 4)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "tags": []
+}
